@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>超音波注射耗材計算</title>
+<meta name="claude:search" content="超音波導引注射的藥物與衛材計算器。輸入藥物注射、水、抽水、肩膀肉毒、膝蓋肉毒的數量，自動加總 lidocaine、normal saline、Sivkort 開立筆數、空針與針頭。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: 單欄，上方計數器，下方加總清單 */
+:root{--bg:#eef3f4;--card:#fff;--fg:#14262b;--mute:#566a70;--line:#d3dee1;--accent:#0b6e78;--soft:#dcedee;
+--font:"Noto Sans TC",system-ui,sans-serif;--num:"IBM Plex Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e181b;--card:#162428;--fg:#e4eff0;--mute:#93a9ae;--line:#2a3d42;--accent:#5cc4cc;--soft:#173539;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e181b;--card:#162428;--fg:#e4eff0;--mute:#93a9ae;--line:#2a3d42;--accent:#5cc4cc;--soft:#173539;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--font)}
+main{max-width:520px;margin:auto;padding-block:20px 32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:1.35rem;margin:0 0 14px}
+h2{font-size:.95rem;color:var(--mute);margin:24px 0 8px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row>span{min-width:0}
+small{display:block;color:var(--mute);font-size:.8rem}
+.step{display:flex;align-items:center;gap:4px;flex:none}
+button{font:inherit;border:0;border-radius:8px;background:var(--soft);color:var(--accent);cursor:pointer}
+.step button{width:44px;height:44px;font-size:1.4rem}
+input{width:52px;height:44px;text-align:center;font:600 1.2rem var(--num);background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+output{font:600 1.15rem var(--num);text-align:right;min-width:0}
+.row>span:first-child{flex:none}
+.zero{opacity:.4}
+.actions{display:flex;gap:8px;margin-top:14px}
+.actions button{flex:1;min-height:46px}
+#copy{background:var(--accent);color:var(--bg)}
+textarea{width:100%;margin-top:10px;min-height:180px;background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
+</style>
+<main>
+<h1>超音波注射耗材計算</h1>
+<div class="box" id="inputs"></div>
+<h2>藥物</h2>
+<div class="box" id="drugs" aria-live="polite"></div>
+<h2>衛材</h2>
+<div class="box" id="supplies" aria-live="polite"></div>
+<div class="actions"><button id="reset">全部歸零</button><button id="copy">複製清單</button></div>
+<textarea id="fallback" hidden readonly></textarea>
+</main>
+<script>
+const ITEMS=[
+ ["inj","藥物注射","支"],["water","水","支"],["asp","抽水","個"],["sho","肩膀肉毒","支"],["knee","膝蓋肉毒","支"]];
+function calc(c){
+ const mg=(c.inj+c.water)*20, orders=[];
+ for(let r=mg;r>0;r-=40) orders.push(Math.min(r,40));
+ return {
+  drugs:[
+   ["Lidocaine",(c.inj+c.asp)*2,"mL"],
+   ["Normal saline",c.inj*2+c.water*3+c.sho*4,"mL"],
+   ["Sivkort",mg,"mg",orders.length?`總量 ${mg} mg，開 ${orders.length} 筆`:"每筆上限 40 mg",orders.join(" + ")]],
+  supplies:[
+   ["20 cc 空針",c.asp,"支"],
+   ["5 cc 空針",c.inj+c.water+c.sho,"支"],
+   ["3 cc 空針",c.knee,"支"],
+   ["心肌長針 23G",c.inj+c.water,"支"],
+   ["心肌長針 21G",c.asp,"支"]]
+ };
+}
+const $=id=>document.getElementById(id);
+const count={inj:0,water:0,asp:0,sho:0,knee:0};
+$("inputs").innerHTML=ITEMS.map(([k,n,u])=>`<div class="row"><span>${n}<small>單位：${u}</small></span><span class="step"><button data-k="${k}" data-d="-1" aria-label="${n}減一">−</button><input id="${k}" inputmode="numeric" value="0" aria-label="${n}數量"><button data-k="${k}" data-d="1" aria-label="${n}加一">＋</button></span></div>`).join("");
+const list=a=>a.map(([n,v,u,note,show])=>`<div class="row${v?"":" zero"}"><span>${n}${note?`<small>${note}</small>`:""}</span><output>${show||v} ${u}</output></div>`).join("");
+function render(){
+ const r=calc(count);
+ $("drugs").innerHTML=list(r.drugs);$("supplies").innerHTML=list(r.supplies);
+ $("fallback").hidden=true;$("copy").textContent="複製清單";
+}
+function set(k,v,keep){count[k]=Math.max(0,Math.min(999,v|0));if(!keep)$(k).value=count[k];render()}
+$("inputs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)set(b.dataset.k,count[b.dataset.k]+Number(b.dataset.d))});
+$("inputs").addEventListener("input",e=>set(e.target.id,parseInt(e.target.value,10)||0,true));
+$("inputs").addEventListener("focusin",e=>{if(e.target.tagName==="INPUT")e.target.select()});
+$("inputs").addEventListener("focusout",e=>{if(e.target.tagName==="INPUT")e.target.value=count[e.target.id]});
+$("reset").onclick=()=>ITEMS.forEach(([k])=>set(k,0));
+$("copy").onclick=()=>{
+ const r=calc(count);
+ const text=[ITEMS.filter(([k])=>count[k]).map(([k,n,u])=>`${n} ${count[k]} ${u}`).join("、"),
+  ...r.drugs.concat(r.supplies).filter(x=>x[1]).map(([n,v,u,note,show])=>`${n}：${show||v} ${u}${note?`（${note}）`:""}`)].filter(Boolean).join("\n");
+ const fail=()=>{const t=$("fallback");t.hidden=false;t.value=text;t.select()};
+ navigator.clipboard?navigator.clipboard.writeText(text).then(()=>$("copy").textContent="已複製",fail):fail();
+};
+render();
+</script>
+
+</body>
+</html>
